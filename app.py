@@ -135,6 +135,7 @@ COLUMN_LABELS = {
     'chi_ratio': 'Electronegativity ratio',
     'molar_mass': 'Molar mass', 'porosity': 'Porosity',
     'grain_boundary_area': 'Grain boundary area',
+    'ce_zr_ratio': 'Ce/Zr ratio',
     'Ea_final': 'Activation energy',
     'Ea_calculated': 'Activation energy (calculated)',
     'T sin': 'Sintering temperature', 'T sin, °C': 'Sintering temperature',
@@ -170,7 +171,7 @@ TEMP_COLS = [f'σ total, {t}' for t in [200, 250, 300, 350, 400, 450, 500, 550,
                                       600, 650, 700, 750, 800, 850, 900]]
 TEMP_VALUES = [200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900]
 NUMERIC_DESCRIPTORS = ['dop_cont', 'x, wt%', 'ρ, %', 'd, mkm',
-                       'tolerance_factor', 'chi_B_avg', 'chi_ratio',
+                       'tolerance_factor', 'chi_B_avg', 'chi_ratio', 'ce_zr_ratio',
                        'molar_mass', 'porosity', 'grain_boundary_area', 'T sin']
 DERIVED_DESCRIPTORS = ['x_B1', 'x_B2', 'x_dop', 'porosity', 'grain_boundary_area']
 
@@ -208,12 +209,26 @@ def compute_descriptors_cached(df_hash, df):
         d = row.get('d, mkm', np.nan) if pd.notna(row.get('d, mkm', np.nan)) else np.nan
         porosity = 100 - rho if pd.notna(rho) else np.nan
         gb = 3.722 / d if pd.notna(d) and d > 0 else np.nan
+
+        b1_str = str(b1).strip() if pd.notna(b1) else ''
+        b2_str = str(b2).strip() if has_B2 else ''
+        ce_zr = np.nan
+        if b1_str == 'Zr' and not has_B2:
+            ce_zr = 0.01
+        elif b1_str == 'Ce' and not has_B2:
+            ce_zr = 10.0
+        elif b1_str == 'Zr' and b2_str == 'Ce':
+            ce_zr = float(np.clip(x_B2 / x_B1, 0.01, 10.0)) if x_B1 > 0 else 10.0
+        elif b1_str == 'Ce' and b2_str == 'Zr':
+            ce_zr = float(np.clip(x_B1 / x_B2, 0.01, 10.0)) if x_B2 > 0 else 10.0
+
         desc.loc[idx, 'tolerance_factor'] = t
         desc.loc[idx, 'chi_B_avg'] = chi if chi > 0 else np.nan
         desc.loc[idx, 'chi_ratio'] = chi_ratio
         desc.loc[idx, 'molar_mass'] = mm
         desc.loc[idx, 'porosity'] = porosity
         desc.loc[idx, 'grain_boundary_area'] = gb
+        desc.loc[idx, 'ce_zr_ratio'] = ce_zr
         desc.loc[idx, 'x_B1'] = x_B1
         desc.loc[idx, 'x_B2'] = x_B2
         desc.loc[idx, 'x_dop'] = x_dop
